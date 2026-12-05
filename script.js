@@ -34,8 +34,6 @@ const elements = {
   stampGrid: document.querySelector("#stampGrid"),
   scaleInput: document.querySelector("#scaleInput"),
   scaleValue: document.querySelector("#scaleValue"),
-  rotationInput: document.querySelector("#rotationInput"),
-  rotationValue: document.querySelector("#rotationValue"),
   opacityInput: document.querySelector("#opacityInput"),
   opacityValue: document.querySelector("#opacityValue"),
   downloadButton: document.querySelector("#downloadButton"),
@@ -67,9 +65,8 @@ const state = {
   mosaicMode: false,
   baseFileName: "stamped-image",
   selectedStamp: stamps[0],
-  selectedStampImage: null,
+  selectedStampArtwork: null,
   scale: Number(elements.scaleInput.value),
-  rotation: Number(elements.rotationInput.value),
   opacity: Number(elements.opacityInput.value),
 };
 
@@ -102,12 +99,6 @@ function bindEvents() {
   elements.scaleInput.addEventListener("input", () => {
     state.scale = Number(elements.scaleInput.value);
     elements.scaleValue.textContent = `${state.scale}%`;
-    drawComposite();
-  });
-
-  elements.rotationInput.addEventListener("input", () => {
-    state.rotation = Number(elements.rotationInput.value);
-    elements.rotationValue.textContent = `${state.rotation}°`;
     drawComposite();
   });
 
@@ -165,21 +156,21 @@ async function selectStamp(stampId) {
 
   const requestId = ++stampRequestId;
   state.selectedStamp = stamp;
-  state.selectedStampImage = null;
+  state.selectedStampArtwork = null;
   drawComposite();
   updateStampSelection();
   refreshStatus();
   updateDownloadState();
 
   try {
-    const image = await loadStamp(stamp);
+    const artwork = await loadStamp(stamp);
     if (requestId !== stampRequestId) return;
-    state.selectedStampImage = image;
+    state.selectedStampArtwork = artwork;
     drawComposite();
     updateDownloadState();
   } catch (error) {
     if (requestId !== stampRequestId) return;
-    state.selectedStampImage = null;
+    state.selectedStampArtwork = null;
     drawComposite();
     updateDownloadState();
     setStatus("印章載入失敗");
@@ -206,12 +197,46 @@ function loadStamp(stamp) {
     image.crossOrigin = "anonymous";
     image.decoding = "async";
     image.onload = () => {
-      stampCache.set(stamp.id, image);
-      resolve(image);
+      try {
+        const artwork = { image, ...getStampBounds(image) };
+        stampCache.set(stamp.id, artwork);
+        resolve(artwork);
+      } catch (error) {
+        reject(error);
+      }
     };
     image.onerror = () => reject(new Error(`Could not load ${stamp.name}`));
     image.src = stamp.src;
   });
+}
+
+function getStampBounds(image) {
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const stampCtx = canvas.getContext("2d");
+  stampCtx.drawImage(image, 0, 0);
+  const { data } = stampCtx.getImageData(0, 0, width, height);
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+
+  // Fit visible artwork so transparent padding doesn't leave a gap at 100%.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] === 0) continue;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+    }
+  }
+
+  if (right < 0) return { x: 0, y: 0, width, height };
+  return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
 function handleFile(file) {
@@ -265,44 +290,31 @@ function drawComposite() {
   }
   ctx.clearRect(0, 0, baseWidth, baseHeight);
   ctx.drawImage(baseCanvas, 0, 0);
-  if (!state.selectedStampImage) return;
+  const artwork = state.selectedStampArtwork;
+  if (!artwork) return;
 
-  const stampBox = getStampDimensions(baseWidth, baseHeight, state.selectedStampImage);
+  const fit = Math.min(baseWidth / artwork.width, baseHeight / artwork.height);
+  const scale = fit * (state.scale / 100);
+  const width = artwork.width * scale;
+  const height = artwork.height * scale;
   ctx.save();
   ctx.globalAlpha = state.opacity / 100;
-  ctx.translate(baseWidth / 2, baseHeight / 2);
-  ctx.rotate(degreesToRadians(state.rotation));
   ctx.drawImage(
-    state.selectedStampImage,
-    -stampBox.width / 2,
-    -stampBox.height / 2,
-    stampBox.width,
-    stampBox.height,
+    artwork.image,
+    artwork.x,
+    artwork.y,
+    artwork.width,
+    artwork.height,
+    (baseWidth - width) / 2,
+    (baseHeight - height) / 2,
+    width,
+    height,
   );
   ctx.restore();
 }
 
-function getStampDimensions(baseWidth, baseHeight, stampImage) {
-  const targetLongSide = Math.min(baseWidth, baseHeight) * (state.scale / 100);
-  const aspectRatio = stampImage.naturalWidth / stampImage.naturalHeight;
-
-  return aspectRatio >= 1
-    ? {
-        width: targetLongSide,
-        height: targetLongSide / aspectRatio,
-      }
-    : {
-        width: targetLongSide * aspectRatio,
-        height: targetLongSide,
-      };
-}
-
-function degreesToRadians(degrees) {
-  return (degrees * Math.PI) / 180;
-}
-
 function downloadComposite() {
-  if (!state.baseImage || !state.selectedStampImage) return;
+  if (!state.baseImage || !state.selectedStampArtwork) return;
 
   cancelSelection();
   drawComposite();
@@ -330,7 +342,7 @@ function downloadComposite() {
 
 function updateDownloadState() {
   syncBaseControls();
-  elements.downloadButton.disabled = !(state.baseImage && state.selectedStampImage);
+  elements.downloadButton.disabled = !(state.baseImage && state.selectedStampArtwork);
 }
 
 function setStatus(message) {

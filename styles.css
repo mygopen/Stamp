@@ -307,7 +307,6 @@ svg {
 }
 
 #scaleValue,
-#rotationValue,
 #opacityValue {
   min-width: 54px;
   color: var(--accent-strong);

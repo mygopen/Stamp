@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>印章合成</title>
-    <link rel="stylesheet" href="./styles.css?v=20261021-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261205-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -82,7 +82,7 @@
 
           <section class="control-group">
             <div class="range-heading">
-              <h2>大小</h2>
+              <h2><label for="scaleInput">印章大小</label></h2>
               <output id="scaleValue" for="scaleInput">42%</output>
             </div>
             <input
@@ -90,24 +90,8 @@
               class="range-input"
               type="range"
               min="12"
-              max="90"
+              max="100"
               value="42"
-              step="1"
-            />
-          </section>
-
-          <section class="control-group">
-            <div class="range-heading">
-              <h2>角度</h2>
-              <output id="rotationValue" for="rotationInput">-15°</output>
-            </div>
-            <input
-              id="rotationInput"
-              class="range-input"
-              type="range"
-              min="-180"
-              max="180"
-              value="-15"
               step="1"
             />
           </section>
@@ -148,6 +132,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script src="./script.js?v=20261021-2"></script>
+    <script src="./script.js?v=20261205-1"></script>
   </body>
 </html>
