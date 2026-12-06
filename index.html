@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>印章合成</title>
-    <link rel="stylesheet" href="./styles.css?v=20261205-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261206-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -45,7 +45,20 @@
                 <span>上傳</span>
               </button>
             </div>
-            <input id="fileInput" type="file" accept="image/*" />
+            <input id="fileInput" type="file" accept="image/*" multiple />
+            <input id="addFileInput" type="file" accept="image/*" multiple />
+            <p class="help-text">選擇或拖入多張圖片即可合併。</p>
+            <button id="addImages" class="secondary-button" type="button" hidden>加入圖片</button>
+            <div id="mergeControls" hidden>
+              <fieldset class="merge-direction">
+                <legend>合併方向</legend>
+                <label><input type="radio" name="mergeDirection" value="horizontal" checked /> 水平</label>
+                <label><input type="radio" name="mergeDirection" value="vertical" /> 垂直</label>
+              </fieldset>
+              <output id="mergeSize" class="help-text" aria-live="polite"></output>
+              <ol id="mergeList" class="merge-list" aria-label="圖片順序"></ol>
+              <p class="help-text">水平合併會對齊高度，垂直合併會對齊寬度。變更排列會重設底圖亮度與馬賽克。</p>
+            </div>
           </section>
 
           <section class="control-group">
@@ -77,6 +90,9 @@
 
           <section class="control-group">
             <h2>印章</h2>
+            <label id="mergeStampControl" class="stamp-toggle" hidden>
+              <input id="mergeStamp" type="checkbox" /> 加上印章
+            </label>
             <div class="stamp-grid" id="stampGrid"></div>
           </section>
 
@@ -132,6 +148,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script src="./script.js?v=20261205-1"></script>
+    <script src="./script.js?v=20261206-1"></script>
   </body>
 </html>

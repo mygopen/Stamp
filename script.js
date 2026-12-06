@@ -28,6 +28,8 @@ const stamps = [
 
 const elements = {
   fileInput: document.querySelector("#fileInput"),
+  addFileInput: document.querySelector("#addFileInput"),
+  addImages: document.querySelector("#addImages"),
   fileName: document.querySelector("#fileName"),
   dropZone: document.querySelector("#dropZone"),
   uploadTriggers: document.querySelectorAll("[data-upload-trigger]"),
@@ -41,6 +43,12 @@ const elements = {
   canvasFrame: document.querySelector("#canvasFrame"),
   canvas: document.querySelector("#resultCanvas"),
   statusText: document.querySelector("#statusText"),
+  mergeControls: document.querySelector("#mergeControls"),
+  mergeDirections: document.querySelectorAll('[name="mergeDirection"]'),
+  mergeList: document.querySelector("#mergeList"),
+  mergeSize: document.querySelector("#mergeSize"),
+  mergeStampControl: document.querySelector("#mergeStampControl"),
+  mergeStamp: document.querySelector("#mergeStamp"),
 };
 
 ["brightnessInput", "brightnessValue", "resetBrightness", "mosaicToggle", "mosaicSize", "mosaicSizeValue", "undoEdit", "clearMosaic", "regionCount", "selectionBox", "regionSelect", "deselectRegion", "mosaicSizeLabel"].forEach((id) => {
@@ -55,9 +63,14 @@ const history = [];
 let pendingEdit = null;
 const ctx = elements.canvas.getContext("2d");
 const stampCache = new Map();
+const maxMergeSide = 4096;
+const maxMergeImages = 20;
 
 const state = {
   baseImage: null,
+  sourceImages: [],
+  mergeDirection: "horizontal",
+  includeStamp: true,
   brightness: 100,
   mosaicSize: 20,
   regions: [],
@@ -85,14 +98,32 @@ function bindEvents() {
     button.addEventListener("click", () => elements.fileInput.click());
   });
 
-  elements.fileInput.addEventListener("change", (event) => {
-    handleFile(event.target.files?.[0]);
-    event.target.value = "";
+  for (const input of [elements.fileInput, elements.addFileInput]) {
+    input.addEventListener("change", () => {
+      handleFiles(input.files, input === elements.addFileInput);
+      input.value = "";
+    });
+  }
+  elements.addImages.addEventListener("click", () => elements.addFileInput.click());
+  elements.mergeDirections.forEach((input) => {
+    input.addEventListener("change", () => {
+      applyImages(state.sourceImages, input.value);
+      syncMergeControls();
+    });
+  });
+  elements.mergeList.addEventListener("click", editImageOrder);
+  elements.mergeStamp.addEventListener("change", () => {
+    state.includeStamp = elements.mergeStamp.checked;
+    refreshStatus();
+    drawComposite();
+    updateDownloadState();
   });
 
   elements.stampGrid.addEventListener("click", (event) => {
     const button = event.target.closest(".stamp-option");
     if (!button) return;
+    state.includeStamp = true;
+    elements.mergeStamp.checked = true;
     selectStamp(button.dataset.stampId);
   });
 
@@ -125,7 +156,7 @@ function bindEvents() {
   });
 
   elements.dropZone.addEventListener("drop", (event) => {
-    handleFile(event.dataTransfer.files?.[0]);
+    handleFiles(event.dataTransfer.files);
   });
 }
 
@@ -173,7 +204,7 @@ async function selectStamp(stampId) {
     state.selectedStampArtwork = null;
     drawComposite();
     updateDownloadState();
-    setStatus("印章載入失敗");
+    if (state.includeStamp) setStatus("印章載入失敗");
     console.error(error);
   }
 }
@@ -239,50 +270,162 @@ function getStampBounds(image) {
   return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-function handleFile(file) {
-  if (!file) return;
+function readImage(file) {
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.src = url;
+  return image.decode().then(() => ({
+    image,
+    name: file.name,
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+  })).finally(() => URL.revokeObjectURL(url));
+}
 
-  if (!file.type.startsWith("image/")) {
+async function handleFiles(files, append = false) {
+  const batch = Array.from(files);
+  if (!batch.length) return;
+  const requestId = ++fileRequestId;
+  if (batch.length + (append ? state.sourceImages.length : 0) > maxMergeImages) {
+    setStatus(`最多可合併 ${maxMergeImages} 張圖片`);
+    return;
+  }
+  if (batch.some((file) => file.type && !file.type.startsWith("image/"))) {
     setStatus("請選擇圖片檔");
     return;
   }
 
-  const requestId = ++fileRequestId;
-  const objectUrl = URL.createObjectURL(file);
-  const image = new Image();
-
-  image.onload = () => {
-    URL.revokeObjectURL(objectUrl);
+  try {
+    const images = await Promise.all(batch.map(readImage));
     if (requestId !== fileRequestId) return;
-    cancelSelection();
-    history.length = 0;
-    pendingEdit = null;
-    state.brightness = 100;
-    state.regions = [];
-    state.selectedRegion = -1;
-    baseDirty = true;
-    state.baseImage = image;
-    state.baseFileName = getBaseFileName(file.name);
-    elements.fileName.textContent = file.name;
-    elements.emptyState.hidden = true;
-    elements.canvasFrame.hidden = false;
-    refreshStatus();
-    drawComposite();
-    updateDownloadState();
-  };
+    const includeStamp = append && state.sourceImages.length > 1 && state.includeStamp;
+    const previous = append ? state.sourceImages : [];
+    if (applyImages([...previous, ...images], state.mergeDirection, includeStamp)) syncMergeControls();
+  } catch {
+    if (requestId === fileRequestId) setStatus("有圖片無法開啟，請選擇可讀取的圖片檔");
+  }
+}
 
-  image.onerror = () => {
-    URL.revokeObjectURL(objectUrl);
-    if (requestId === fileRequestId) setStatus("圖片載入失敗");
-  };
+function joinImages(images, direction) {
+  const horizontal = direction === "horizontal";
+  const cross = horizontal ? "height" : "width";
+  const along = horizontal ? "width" : "height";
+  const shared = Math.min(...images.map((image) => image[cross]));
+  const lengths = images.map((image) => shared * image[along] / image[cross]);
+  let sizes = lengths.map((length) => Math.max(1, Math.floor(length)));
+  const longestSide = Math.max(shared, sizes.reduce((sum, size) => sum + size, 0));
+  // Leave room for each image to occupy at least one pixel after rounding.
+  const scale = longestSide > maxMergeSide ? (maxMergeSide - images.length) / longestSide : 1;
+  const crossSize = Math.max(1, Math.floor(shared * scale));
+  if (scale < 1) sizes = lengths.map((length) => Math.max(1, Math.floor(length * scale)));
+  const canvas = document.createElement("canvas");
+  canvas[cross] = crossSize;
+  canvas[along] = sizes.reduce((sum, size) => sum + size, 0);
+  const mergeCtx = canvas.getContext("2d");
+  let offset = 0;
+  images.forEach(({ image }, index) => {
+    const size = sizes[index];
+    if (horizontal) mergeCtx.drawImage(image, offset, 0, size, crossSize);
+    else mergeCtx.drawImage(image, 0, offset, crossSize, size);
+    offset += size;
+  });
+  return { image: canvas, width: canvas.width, height: canvas.height, reduced: scale < 1 };
+}
 
-  image.src = objectUrl;
+function applyImages(images, direction, includeStamp = state.includeStamp) {
+  const merged = images.length > 1;
+  let base;
+  try {
+    base = merged ? joinImages(images, direction) : images[0];
+  } catch {
+    setStatus("無法合併這些圖片，請試用尺寸較小的圖片");
+    return false;
+  }
+
+  cancelSelection();
+  history.length = 0;
+  pendingEdit = null;
+  state.brightness = 100;
+  state.regions = [];
+  state.selectedRegion = -1;
+  state.sourceImages = images;
+  state.mergeDirection = direction;
+  state.includeStamp = !merged || includeStamp;
+  state.baseImage = base;
+  state.baseFileName = merged ? "merged-images" : getBaseFileName(base.name);
+  elements.fileName.textContent = merged ? `${images.length} 張圖片` : base.name;
+  elements.emptyState.hidden = true;
+  elements.canvasFrame.hidden = false;
+  baseDirty = true;
+  refreshStatus();
+  drawComposite();
+  updateDownloadState();
+  return true;
+}
+
+function syncMergeControls() {
+  const merged = state.sourceImages.length > 1;
+  elements.addImages.hidden = !state.sourceImages.length;
+  elements.mergeControls.hidden = !merged;
+  elements.mergeStampControl.hidden = !merged;
+  elements.mergeStamp.checked = state.includeStamp;
+  elements.mergeDirections.forEach((input) => {
+    input.checked = input.value === state.mergeDirection;
+  });
+  elements.mergeList.replaceChildren();
+  if (!merged) return;
+
+  const { width, height, reduced } = state.baseImage;
+  elements.mergeSize.textContent = `${width} × ${height} px${reduced ? "（已縮小以便匯出）" : ""}`;
+  state.sourceImages.forEach(({ name }, index) => {
+    const row = document.createElement("li");
+    row.dataset.index = index;
+    const title = document.createElement("span");
+    title.textContent = `${index + 1}. ${name}`;
+    title.title = name;
+    const actions = document.createElement("div");
+    actions.className = "merge-order-actions";
+    for (const [action, label, disabled] of [
+      ["earlier", "往前", index === 0],
+      ["later", "往後", index === state.sourceImages.length - 1],
+      ["remove", "移除", false],
+    ]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.action = action;
+      button.textContent = label;
+      button.setAttribute("aria-label", `${label}：${name}（第 ${index + 1} 張）`);
+      button.disabled = disabled;
+      actions.append(button);
+    }
+    row.append(title, actions);
+    elements.mergeList.append(row);
+  });
+}
+
+function editImageOrder(event) {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const { action } = button.dataset;
+  const index = Number(button.closest("li").dataset.index);
+  const images = [...state.sourceImages];
+  const [image] = images.splice(index, 1);
+  let nextIndex = Math.min(index, images.length - 1);
+  if (action !== "remove") {
+    nextIndex = index + (action === "earlier" ? -1 : 1);
+    images.splice(nextIndex, 0, image);
+  }
+  // If an add request is decoding, reflect the new order when it completes.
+  if (!applyImages(images, state.mergeDirection)) return;
+  syncMergeControls();
+  const row = elements.mergeList.children[nextIndex];
+  const replacement = row?.querySelector(`[data-action="${action}"]:enabled`);
+  (replacement || row?.querySelector("button:enabled") || elements.addImages).focus();
 }
 
 function drawComposite() {
   if (!state.baseImage) return;
-  const baseWidth = state.baseImage.naturalWidth;
-  const baseHeight = state.baseImage.naturalHeight;
+  const { width: baseWidth, height: baseHeight } = state.baseImage;
   if (baseDirty) renderBase();
   if (elements.canvas.width !== baseWidth || elements.canvas.height !== baseHeight) {
     elements.canvas.width = baseWidth;
@@ -291,7 +434,7 @@ function drawComposite() {
   ctx.clearRect(0, 0, baseWidth, baseHeight);
   ctx.drawImage(baseCanvas, 0, 0);
   const artwork = state.selectedStampArtwork;
-  if (!artwork) return;
+  if (!state.includeStamp || !artwork) return;
 
   const fit = Math.min(baseWidth / artwork.width, baseHeight / artwork.height);
   const scale = fit * (state.scale / 100);
@@ -314,7 +457,8 @@ function drawComposite() {
 }
 
 function downloadComposite() {
-  if (!state.baseImage || !state.selectedStampArtwork) return;
+  if (elements.downloadButton.disabled) return;
+  const fileName = state.includeStamp ? `${state.baseFileName}-stamped.png` : `${state.baseFileName}.png`;
 
   cancelSelection();
   drawComposite();
@@ -328,7 +472,7 @@ function downloadComposite() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${state.baseFileName}-stamped.png`;
+      link.download = fileName;
       document.body.append(link);
       link.click();
       link.remove();
@@ -342,7 +486,7 @@ function downloadComposite() {
 
 function updateDownloadState() {
   syncBaseControls();
-  elements.downloadButton.disabled = !(state.baseImage && state.selectedStampArtwork);
+  elements.downloadButton.disabled = !state.baseImage || (state.includeStamp && !state.selectedStampArtwork);
 }
 
 function setStatus(message) {
@@ -355,7 +499,8 @@ function refreshStatus() {
     return;
   }
 
-  setStatus(`${elements.fileName.textContent} · ${state.selectedStamp.name}`);
+  const stamp = state.includeStamp ? ` · ${state.selectedStamp.name}` : "";
+  setStatus(`${elements.fileName.textContent}${stamp}`);
 }
 
 function getBaseFileName(fileName) {
@@ -403,10 +548,10 @@ function syncBaseControls() {
   elements.canvas.classList.toggle("mosaic-mode", state.mosaicMode);
 }
 function renderBase() {
-  const w = state.baseImage.naturalWidth, h = state.baseImage.naturalHeight;
+  const { width: w, height: h, image } = state.baseImage;
   baseCanvas.width = w;
   baseCanvas.height = h;
-  baseCtx.drawImage(state.baseImage, 0, 0);
+  baseCtx.drawImage(image, 0, 0);
   // Explicit pixel math also works on mobile browsers without Canvas filter support.
   if (state.brightness !== 100) {
     const pixels = baseCtx.getImageData(0, 0, w, h);

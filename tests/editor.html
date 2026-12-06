@@ -9,7 +9,7 @@ if (location.search.includes('mobile')) frame.style.width='390px';
 frame.onload=async()=>{try{
 const w=frame.contentWindow,d=w.document,run=s=>w.eval(s),el=id=>d.getElementById(id);
 const bytes=await fetch('fixture.png').then(r=>r.blob());
-const upload=async(name,blob=bytes)=>{run('handleFile')(new w.File([blob],name,{type:'image/png'}));await pause();};
+const upload=(name,blob=bytes)=>run('handleFiles')([new w.File([blob],name,{type:'image/png'})]);
 await upload('first.png');
 check(run('state.brightness===100 && state.regions.length===0')&&el('resultCanvas').width===800,'上傳原圖與預設亮度');
 const pixel=(x,y)=>Array.from(el('resultCanvas').getContext('2d').getImageData(x,y,1,1).data);
@@ -87,6 +87,61 @@ const downloaded=await fetch(exported.url).then(r=>r.blob());
 check(downloaded.type==='image/png' && downloaded.size>0,'下載流程產生有效 PNG Blob');
 const c=el('resultCanvas'),rect=c.getBoundingClientRect();
 check(rect.width>0 && rect.right<=frame.clientWidth+1,'預覽符合桌機／手機畫面寬度');
+
+async function colorFile(name,width,height,color){
+  const canvas=d.createElement('canvas');canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,width,height);
+  return new w.File([await new Promise(resolve=>canvas.toBlob(resolve))],name,{type:'image/png'});
+}
+const red=await colorFile('red.png',120,80,'red');
+const blue=await colorFile('blue.png',60,120,'blue');
+const green=await colorFile('green.png',60,60,'lime');
+async function sendFiles(input,files){
+  const transfer=new w.DataTransfer();
+  files.forEach(file=>transfer.items.add(file));
+  if(input==='drop'){
+    el('dropZone').dispatchEvent(new w.DragEvent('drop',{dataTransfer:transfer,cancelable:true}));
+  }else{
+    el(input).files=transfer.files;
+    el(input).dispatchEvent(new w.Event('change'));
+  }
+  await pause();
+}
+await sendFiles('fileInput',[red,blue]);
+check(c.width===160 && c.height===80 && pixel(0,0)[0]===255 && pixel(159,79)[2]===255,'多選水平合併依順序排列，等比例對齊高度');
+check(!el('mergeControls').hidden && !el('mergeStamp').checked && !el('downloadButton').disabled,'多圖合併預設可直接下載無印章版本');
+d.querySelector('[name="mergeDirection"][value="vertical"]').click();
+check(c.width===60 && c.height===160 && pixel(0,0)[0]===255 && pixel(59,159)[2]===255,'垂直合併依順序排列，等比例對齊寬度');
+check(el('mergeSize').textContent==='60 × 160 px','合併尺寸與預覽同步');
+el('mergeList').querySelector('[data-action="later"]').click();
+check(pixel(0,0)[2]===255 && pixel(59,159)[0]===255,'調整順序後預覽互換');
+await sendFiles('addFileInput',[green]);
+check(c.height===220 && pixel(0,219)[1]===255,'加入圖片保留現有方向與順序');
+el('mergeList').lastElementChild.querySelector('[data-action="remove"]').click();
+check(c.height===160 && el('mergeList').children.length===2,'移除圖片後重新合併');
+const unstamped=c.toDataURL();
+el('mergeStamp').click();
+check(el('mergeStamp').checked && c.toDataURL()!==unstamped,'可切換合併圖上的印章');
+el('mergeStamp').click();
+exported=null;
+w.HTMLAnchorElement.prototype.click=function(){exported={name:this.download,url:this.href};};
+el('downloadButton').click();
+for(let i=0;i<50&&!exported;i++) await pause();
+w.HTMLAnchorElement.prototype.click=originalClick;
+check(exported?.name==='merged-images.png','合併圖使用獨立下載檔名');
+const mergedPng=await createImageBitmap(await fetch(exported.url).then(r=>r.blob()));
+out.width=60;out.height=160;out.getContext('2d').drawImage(mergedPng,0,0);
+check(out.toDataURL()===c.toDataURL(),'下載的合併 PNG 與預覽逐像素一致');
+await sendFiles('drop',[red,blue]);
+check(c.width===60 && c.height===160 && pixel(0,0)[0]===255,'拖入多張圖片可合併');
+range('brightnessInput',50);
+check(pixel(0,0)[0]===128 && pixel(59,159)[2]===128,'合併圖可沿用底圖亮度工具');
+await sendFiles('addFileInput',[new w.File(['invalid'],'broken.png',{type:'image/png'})]);
+check(c.height===160 && pixel(0,0)[0]===128 && el('mergeList').children.length===2 && el('statusText').textContent.includes('無法開啟'),'圖片讀取失敗時保留原合併結果與編輯');
+const wide=await colorFile('wide.png',2500,40,'lime');
+d.querySelector('[name="mergeDirection"][value="horizontal"]').click();
+await sendFiles('fileInput',[wide,wide]);
+check(c.width<=4096 && pixel(0,0)[1]===255 && pixel(c.width-1,c.height-1)[1]===255 && el('mergeSize').textContent.includes('已縮小'),'超大合併圖自動縮小並保留所有圖片');
 document.title='PASS Stamp 編輯回歸測試';
 }catch(e){const p=document.createElement('p');p.textContent=e.stack;results.append(p);document.title='FAIL Stamp 編輯回歸測試';}};
 </script>

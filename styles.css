@@ -171,8 +171,85 @@ input:focus-visible {
   white-space: nowrap;
 }
 
-#fileInput {
+#fileInput,
+#addFileInput,
+#addImages[hidden],
+.stamp-toggle[hidden] {
   display: none;
+}
+
+.merge-direction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 14px 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.merge-direction label,
+.stamp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.merge-direction input,
+.stamp-toggle input {
+  accent-color: var(--accent);
+}
+
+.stamp-toggle {
+  margin-bottom: 8px;
+}
+
+.merge-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.merge-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.merge-list li > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merge-order-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.merge-order-actions button {
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: inherit;
+  cursor: pointer;
+}
+
+.merge-order-actions button:disabled {
+  opacity: .4;
+  cursor: default;
 }
 
 .primary-button,
