@@ -60,7 +60,26 @@ const ec=expected.getContext('2d');ec.fillRect(0,0,800,500);
 const stampWidth=336, stampHeight=stampWidth*stamp.height/stamp.width;
 ec.drawImage(stamp.image,stamp.x,stamp.y,stamp.width,stamp.height,232,(500-stampHeight)/2,stampWidth,stampHeight);
 check(expected.toDataURL()===el('resultCanvas').toDataURL(),'亮度與馬賽克不影響印章像素');
-check(!el('rotationInput'),'移除印章角度控制');
+check(!el('rotationInput'),'固定印章角度，無需旋轉滑桿');
+const angleSample=document.createElement('canvas');angleSample.width=200;angleSample.height=80;
+const angleCtx=angleSample.getContext('2d');
+angleCtx.fillStyle='red';angleCtx.fillRect(25,35,10,10);
+angleCtx.fillStyle='blue';angleCtx.fillRect(165,35,10,10);
+const angleImage=new Image();angleImage.src=angleSample.toDataURL();await angleImage.decode();
+const rotated=run('prepareStampArtwork')(angleImage).image;
+const rotatedPixels=rotated.getContext('2d').getImageData(0,0,rotated.width,rotated.height).data;
+function colorCenter(channel){
+  let x=0,y=0,count=0;
+  for(let i=0;i<rotatedPixels.length;i+=4){
+    if(rotatedPixels[i+channel]<250 || rotatedPixels[i+3]<250)continue;
+    const index=i/4;
+    x+=index%rotated.width;y+=Math.floor(index/rotated.width);count++;
+  }
+  return {x:x/count,y:y/count};
+}
+const leftMark=colorCenter(0),rightMark=colorCenter(2);
+const angle=Math.atan2(rightMark.y-leftMark.y,rightMark.x-leftMark.x)*180/Math.PI;
+check(Math.abs(angle+15)<0.5,'印章維持原本的 -15° 傾斜角度');
 const transparent=document.createElement('canvas');
 const uploadTransparent=async(height)=>{
   transparent.width=800;transparent.height=height;
