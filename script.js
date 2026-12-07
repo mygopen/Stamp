@@ -63,7 +63,7 @@ const history = [];
 let pendingEdit = null;
 const ctx = elements.canvas.getContext("2d");
 const stampCache = new Map();
-const stampAngle = -15 * Math.PI / 180;
+const stampAngle = -15;
 const maxMergeSide = 4096;
 const maxMergeImages = 20;
 
@@ -163,6 +163,7 @@ function bindEvents() {
 
 function renderStampOptions() {
   const fragment = document.createDocumentFragment();
+  elements.stampGrid.style.setProperty("--stamp-angle", `${stampAngle}deg`);
 
   stamps.forEach((stamp) => {
     const button = document.createElement("button");
@@ -244,15 +245,16 @@ function loadStamp(stamp) {
 
 function prepareStampArtwork(image) {
   const { naturalWidth, naturalHeight } = image;
-  const cosine = Math.cos(stampAngle);
-  const sine = Math.abs(Math.sin(stampAngle));
+  const angle = stampAngle * Math.PI / 180;
+  const cosine = Math.cos(angle);
+  const sine = Math.abs(Math.sin(angle));
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(naturalWidth * cosine + naturalHeight * sine);
   canvas.height = Math.ceil(naturalWidth * sine + naturalHeight * cosine);
   const { width, height } = canvas;
   const stampCtx = canvas.getContext("2d");
   stampCtx.translate(width / 2, height / 2);
-  stampCtx.rotate(stampAngle);
+  stampCtx.rotate(angle);
   stampCtx.drawImage(image, -naturalWidth / 2, -naturalHeight / 2);
   const { data } = stampCtx.getImageData(0, 0, width, height);
   let left = width;
