@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>印章合成</title>
-    <link rel="stylesheet" href="./styles.css?v=20261208-4" />
+    <link rel="stylesheet" href="./styles.css?v=20261208-5" />
   </head>
   <body>
     <div class="app-shell">
@@ -23,6 +23,10 @@
           <button class="secondary-button" type="button" data-upload-trigger>
             <i data-lucide="image-up"></i>
             <span>選擇圖片</span>
+          </button>
+          <button class="secondary-button" id="redFrameShortcut" type="button">
+            <i data-lucide="square-dashed" aria-hidden="true"></i>
+            <span>畫紅框</span>
           </button>
           <button class="primary-button" id="downloadButton" type="button" disabled>
             <i data-lucide="download"></i>
@@ -47,6 +51,7 @@
             </div>
             <input id="fileInput" type="file" accept="image/*" multiple />
             <input id="addFileInput" type="file" accept="image/*" multiple />
+            <input id="redFrameFileInput" type="file" accept="image/*" multiple />
             <p class="help-text">選擇或拖入多張圖片即可合併。</p>
             <button id="addImages" class="secondary-button" type="button" hidden>加入圖片</button>
             <div id="mergeControls" hidden>
@@ -155,6 +160,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script src="./script.js?v=20261208-4"></script>
+    <script src="./script.js?v=20261208-5"></script>
   </body>
 </html>

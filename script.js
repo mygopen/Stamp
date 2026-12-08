@@ -44,6 +44,7 @@ const stamps = [
 const elements = {
   fileInput: document.querySelector("#fileInput"),
   addFileInput: document.querySelector("#addFileInput"),
+  redFrameFileInput: document.querySelector("#redFrameFileInput"),
   addImages: document.querySelector("#addImages"),
   fileName: document.querySelector("#fileName"),
   dropZone: document.querySelector("#dropZone"),
@@ -63,6 +64,7 @@ const elements = {
   mergeDirections: document.querySelectorAll('[name="mergeDirection"]'),
   mergeList: document.querySelector("#mergeList"),
   mergeSize: document.querySelector("#mergeSize"),
+  redFrameShortcut: document.querySelector("#redFrameShortcut"),
   redFrameToggle: document.querySelector("#redFrameToggle"),
   previewUndo: document.querySelector("#previewUndo"),
   clearRedFrames: document.querySelector("#clearRedFrames"),
@@ -122,6 +124,15 @@ function bindEvents() {
       input.value = "";
     });
   }
+  elements.redFrameShortcut.addEventListener("click", () => {
+    if (state.baseImage) openRedFrameTool();
+    else elements.redFrameFileInput.click();
+  });
+  elements.redFrameFileInput.addEventListener("change", async () => {
+    const upload = handleFiles(elements.redFrameFileInput.files);
+    elements.redFrameFileInput.value = "";
+    if (await upload) openRedFrameTool();
+  });
   elements.addImages.addEventListener("click", () => elements.addFileInput.click());
   elements.mergeDirections.forEach((input) => {
     input.addEventListener("change", () => {
@@ -325,7 +336,10 @@ async function handleFiles(files, append = false) {
     if (requestId !== fileRequestId) return;
     const previous = append ? state.sourceImages : [];
     const replacing = !append && Boolean(state.baseImage);
-    if (applyImages([...previous, ...images], state.mergeDirection, replacing)) syncMergeControls();
+    if (applyImages([...previous, ...images], state.mergeDirection, replacing)) {
+      syncMergeControls();
+      return true;
+    }
   } catch {
     if (requestId === fileRequestId) setStatus("有圖片無法開啟，請選擇可讀取的圖片檔");
   }
@@ -682,6 +696,12 @@ function toggleDrawMode(mode) {
   cancelSelection();
   state.drawMode = state.drawMode === mode ? null : mode;
   syncBaseControls();
+}
+
+function openRedFrameTool() {
+  if (state.drawMode !== "red-frame") toggleDrawMode("red-frame");
+  elements.redFrameToggle.focus({ preventScroll: true });
+  elements.previewEditor.scrollIntoView({ block: "nearest" });
 }
 
 function bindBaseEdits() {

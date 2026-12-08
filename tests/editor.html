@@ -17,6 +17,27 @@ async function chooseStamp(id){
   for(let i=0;i<50&&el('downloadButton').disabled;i++) await pause();
 }
 check(noStampSelected() && el('scaleInput').disabled,'預設選取無印章並停用印章大小');
+const shortcut=el('redFrameShortcut'), frameInput=el('redFrameFileInput');
+let requestedFrameFile=false;
+const clickFrameInput=frameInput.click;
+frameInput.click=()=>{requestedFrameFile=true;};
+shortcut.click();
+frameInput.click=clickFrameInput;
+check(shortcut.getBoundingClientRect().bottom < frame.clientHeight && requestedFrameFile,
+  '上傳前即可從頁首開啟畫紅框的選檔入口');
+const initialFrameFiles=new w.DataTransfer();
+initialFrameFiles.items.add(new w.File([bytes],'red-frame-shortcut.png',{type:'image/png'}));
+frameInput.files=initialFrameFiles.files;
+frameInput.dispatchEvent(new w.Event('change'));
+for(let i=0;i<50 && el('previewEditor').hidden;i++)await pause();
+check(el('redFrameToggle').getAttribute('aria-pressed')==='true' && d.activeElement===el('redFrameToggle'),
+  '從頁首選圖後直接開啟紅框工具並移到預覽');
+el('redFrameToggle').click();
+shortcut.click();
+shortcut.click();
+check(el('redFrameToggle').getAttribute('aria-pressed')==='true' && d.activeElement===el('redFrameToggle'),
+  '有圖片時反覆按頁首入口都保持畫框模式');
+el('redFrameToggle').click();
 await upload('first.png');
 check(run('state.brightness===100 && state.regions.length===0')&&el('resultCanvas').width===800,'上傳原圖與預設亮度');
 check(noStampSelected() && !el('downloadButton').disabled,'單張圖片可直接下載無印章版本');
