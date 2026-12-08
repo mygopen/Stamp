@@ -10,8 +10,16 @@ frame.onload=async()=>{try{
 const w=frame.contentWindow,d=w.document,run=s=>w.eval(s),el=id=>d.getElementById(id);
 const bytes=await fetch('fixture.png').then(r=>r.blob());
 const upload=(name,blob=bytes)=>run('handleFiles')([new w.File([blob],name,{type:'image/png'})]);
+const stampOption=id=>d.querySelector(`[data-stamp-id="${id}"]`);
+const noStampSelected=()=>stampOption('none').getAttribute('aria-pressed')==='true';
+async function chooseStamp(id){
+  stampOption(id).click();
+  for(let i=0;i<50&&el('downloadButton').disabled;i++) await pause();
+}
+check(noStampSelected() && el('scaleInput').disabled,'預設選取無印章並停用印章大小');
 await upload('first.png');
 check(run('state.brightness===100 && state.regions.length===0')&&el('resultCanvas').width===800,'上傳原圖與預設亮度');
+check(noStampSelected() && !el('downloadButton').disabled,'單張圖片可直接下載無印章版本');
 const pixel=(x,y)=>Array.from(el('resultCanvas').getContext('2d').getImageData(x,y,1,1).data);
 const original=pixel(80,80);
 function range(id,value){el(id).value=value;el(id).dispatchEvent(new w.Event('input'));el(id).dispatchEvent(new w.Event('change'));}
@@ -53,7 +61,8 @@ const before=el('resultCanvas').toDataURL();run('drawComposite()');check(el('res
 const blob=await new Promise(r=>el('resultCanvas').toBlob(r,'image/png'));
 const image=await createImageBitmap(blob);const out=document.createElement('canvas');out.width=800;out.height=500;out.getContext('2d').drawImage(image,0,0);
 check(out.toDataURL()===before && !el('selectionBox').hidden,'PNG 匯出無虛線、保留預覽選取框');
-const stamp=run('state.selectedStampArtwork');check(!!stamp,'遠端印章載入');
+await chooseStamp('wrong');
+const stamp=run('state.selectedStampArtwork');check(!!stamp && !el('scaleInput').disabled,'選取後載入印章並啟用大小控制');
 range('opacityInput',0);range('brightnessInput',0);range('opacityInput',100);
 const expected=document.createElement('canvas');expected.width=800;expected.height=500;
 const ec=expected.getContext('2d');ec.fillRect(0,0,800,500);
@@ -62,7 +71,7 @@ ec.drawImage(stamp.image,stamp.x,stamp.y,stamp.width,stamp.height,232,(500-stamp
 check(expected.toDataURL()===el('resultCanvas').toDataURL(),'亮度與馬賽克不影響印章像素');
 check(!el('rotationInput'),'固定印章角度，無需旋轉滑桿');
 const thumbnails=[...d.querySelectorAll('.stamp-art img')];
-check(thumbnails.length===7 && thumbnails.every(img=>{
+check(thumbnails.length===8 && thumbnails.every(img=>{
   const matrix=new w.DOMMatrix(w.getComputedStyle(img).transform);
   return Math.abs(Math.atan2(matrix.b,matrix.a)*180/Math.PI+15)<0.1;
 }),'所有印章選單縮圖維持原本的 -15° 傾斜角度');
@@ -73,6 +82,7 @@ const uploadTransparent=async(height)=>{
 };
 const hasInk=(x,y,width,height)=>el('resultCanvas').getContext('2d').getImageData(x,y,width,height).data.some((value,i)=>i%4===3 && value>0);
 await uploadTransparent(500);
+await chooseStamp('wrong');
 function measureStampAngle(ctx){
   const {data}=ctx.getImageData(0,0,800,500);
   function topOfStamp(x){
@@ -93,16 +103,17 @@ check(hasInk(399,0,1,500) && !hasInk(0,0,1,500) && !hasInk(799,0,1,500),'印章�
 range('scaleInput',100);
 check(el('scaleValue').textContent==='100%' && hasInk(0,0,1,500) && hasInk(799,0,1,500),'100% 印章可見圖案碰到左右邊緣');
 await uploadTransparent(200);
+await chooseStamp('wrong');
 check(hasInk(0,0,800,1) && hasInk(0,199,800,1) && !hasInk(0,0,1,200) && !hasInk(799,0,1,200),'100% 在超寬圖片碰到上下邊緣且保持比例');
 await upload('second.png');check(run('state.brightness===100 && state.regions.length===0 && history.length===0'),'更換圖片重設底圖效果與撤銷紀錄');
-check(el('fileName').textContent==='second.png'&&!el('downloadButton').disabled,'更換圖片名稱與下載狀態');
+check(el('fileName').textContent==='second.png' && noStampSelected() && !el('downloadButton').disabled,'重新上傳圖片時回到無印章並可下載');
 let exported=null;
 const originalClick=w.HTMLAnchorElement.prototype.click;
 w.HTMLAnchorElement.prototype.click=function(){exported={name:this.download,url:this.href};};
 el('downloadButton').click();
 for(let i=0;i<50&&!exported;i++) await pause();
 w.HTMLAnchorElement.prototype.click=originalClick;
-check(exported && exported.name==='second-stamped.png','下載按鈕建立正確 PNG 檔名與連結');
+check(exported && exported.name==='second.png','無印章的單張圖片以原檔名匯出 PNG');
 const downloaded=await fetch(exported.url).then(r=>r.blob());
 check(downloaded.type==='image/png' && downloaded.size>0,'下載流程產生有效 PNG Blob');
 const c=el('resultCanvas'),rect=c.getBoundingClientRect();
@@ -129,7 +140,7 @@ async function sendFiles(input,files){
 }
 await sendFiles('fileInput',[red,blue]);
 check(c.width===160 && c.height===80 && pixel(0,0)[0]===255 && pixel(159,79)[2]===255,'多選水平合併依順序排列，等比例對齊高度');
-check(!el('mergeControls').hidden && !el('mergeStamp').checked && !el('downloadButton').disabled,'多圖合併預設可直接下載無印章版本');
+check(!el('mergeControls').hidden && noStampSelected() && !el('downloadButton').disabled,'多圖合併預設可直接下載無印章版本');
 d.querySelector('[name="mergeDirection"][value="vertical"]').click();
 check(c.width===60 && c.height===160 && pixel(0,0)[0]===255 && pixel(59,159)[2]===255,'垂直合併依順序排列，等比例對齊寬度');
 check(el('mergeSize').textContent==='60 × 160 px','合併尺寸與預覽同步');
@@ -140,9 +151,10 @@ check(c.height===220 && pixel(0,219)[1]===255,'加入圖片保留現有方向與
 el('mergeList').lastElementChild.querySelector('[data-action="remove"]').click();
 check(c.height===160 && el('mergeList').children.length===2,'移除圖片後重新合併');
 const unstamped=c.toDataURL();
-el('mergeStamp').click();
-check(el('mergeStamp').checked && c.toDataURL()!==unstamped,'可切換合併圖上的印章');
-el('mergeStamp').click();
+await chooseStamp('wrong');
+check(stampOption('wrong').getAttribute('aria-pressed')==='true' && c.toDataURL()!==unstamped,'可在拼貼後加上印章');
+stampOption('none').click();
+check(noStampSelected() && c.toDataURL()===unstamped && !el('downloadButton').disabled,'切回無印章立即還原拼貼圖並保留下載');
 exported=null;
 w.HTMLAnchorElement.prototype.click=function(){exported={name:this.download,url:this.href};};
 el('downloadButton').click();
@@ -152,6 +164,9 @@ check(exported?.name==='merged-images.png','合併圖使用獨立下載檔名');
 const mergedPng=await createImageBitmap(await fetch(exported.url).then(r=>r.blob()));
 out.width=60;out.height=160;out.getContext('2d').drawImage(mergedPng,0,0);
 check(out.toDataURL()===c.toDataURL(),'下載的合併 PNG 與預覽逐像素一致');
+el('mergeList').lastElementChild.querySelector('[data-action="remove"]').click();
+check(el('mergeControls').hidden && noStampSelected() && !el('downloadButton').disabled,
+  '拼貼移除到只剩一張時維持無印章');
 await sendFiles('drop',[red,blue]);
 check(c.width===60 && c.height===160 && pixel(0,0)[0]===255,'拖入多張圖片可合併');
 range('brightnessInput',50);
@@ -164,7 +179,7 @@ await sendFiles('fileInput',[wide,wide]);
 check(c.width<=4096 && pixel(0,0)[1]===255 && pixel(c.width-1,c.height-1)[1]===255 && el('mergeSize').textContent.includes('已縮小'),'超大合併圖自動縮小並保留所有圖片');
 await uploadTransparent(500);
 range('scaleInput',60);
-for(const [id,label,channel] of [['verdict-true','真的',1],['verdict-false','假的',0]]){
+for(const [id,label,channel] of [['verdict-true','真的',1],['verdict-false','假的',0],['verdict-misleading','易誤解',0]]){
   const option=d.querySelector(`[data-stamp-id="${id}"]`);
   option.click();
   for(let i=0;i<50&&el('downloadButton').disabled;i++) await pause();

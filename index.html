@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>印章合成</title>
-    <link rel="stylesheet" href="./styles.css?v=20261208-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261208-2" />
   </head>
   <body>
     <div class="app-shell">
@@ -90,10 +90,7 @@
 
           <section class="control-group">
             <h2>印章</h2>
-            <label id="mergeStampControl" class="stamp-toggle" hidden>
-              <input id="mergeStamp" type="checkbox" /> 加上印章
-            </label>
-            <div class="stamp-grid" id="stampGrid"></div>
+            <div class="stamp-grid" id="stampGrid" role="group" aria-label="選擇印章"></div>
           </section>
 
           <section class="control-group">
@@ -109,6 +106,7 @@
               max="100"
               value="42"
               step="1"
+              disabled
             />
           </section>
 
@@ -125,6 +123,7 @@
               max="100"
               value="100"
               step="1"
+              disabled
             />
           </section>
         </aside>
@@ -148,6 +147,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script src="./script.js?v=20261208-1"></script>
+    <script src="./script.js?v=20261208-2"></script>
   </body>
 </html>

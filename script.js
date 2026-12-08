@@ -10,6 +10,11 @@ const stamps = [
     src: "./assets/verdict-false.png",
   },
   {
+    id: "verdict-misleading",
+    name: "易誤解",
+    src: "./assets/verdict-misleading.png",
+  },
+  {
     id: "wrong",
     name: "Wrong",
     src: "https://ik.imagekit.io/mygopen/stamp/wrong.png?updatedAt=1780969422997",
@@ -57,8 +62,6 @@ const elements = {
   mergeDirections: document.querySelectorAll('[name="mergeDirection"]'),
   mergeList: document.querySelector("#mergeList"),
   mergeSize: document.querySelector("#mergeSize"),
-  mergeStampControl: document.querySelector("#mergeStampControl"),
-  mergeStamp: document.querySelector("#mergeStamp"),
 };
 
 ["brightnessInput", "brightnessValue", "resetBrightness", "mosaicToggle", "mosaicSize", "mosaicSizeValue", "undoEdit", "clearMosaic", "regionCount", "selectionBox", "regionSelect", "deselectRegion", "mosaicSizeLabel"].forEach((id) => {
@@ -81,14 +84,13 @@ const state = {
   baseImage: null,
   sourceImages: [],
   mergeDirection: "horizontal",
-  includeStamp: true,
   brightness: 100,
   mosaicSize: 20,
   regions: [],
   selectedRegion: -1,
   mosaicMode: false,
   baseFileName: "stamped-image",
-  selectedStamp: stamps.find((stamp) => stamp.id === "wrong"),
+  selectedStamp: null,
   selectedStampArtwork: null,
   scale: Number(elements.scaleInput.value),
   opacity: Number(elements.opacityInput.value),
@@ -100,7 +102,6 @@ function init() {
   bindBaseEdits();
   renderStampOptions();
   bindEvents();
-  selectStamp(state.selectedStamp.id);
   refreshIcons();
 }
 
@@ -123,18 +124,9 @@ function bindEvents() {
     });
   });
   elements.mergeList.addEventListener("click", editImageOrder);
-  elements.mergeStamp.addEventListener("change", () => {
-    state.includeStamp = elements.mergeStamp.checked;
-    refreshStatus();
-    drawComposite();
-    updateDownloadState();
-  });
-
   elements.stampGrid.addEventListener("click", (event) => {
     const button = event.target.closest(".stamp-option");
     if (!button) return;
-    state.includeStamp = true;
-    elements.mergeStamp.checked = true;
     selectStamp(button.dataset.stampId);
   });
 
@@ -175,35 +167,42 @@ function renderStampOptions() {
   const fragment = document.createDocumentFragment();
   elements.stampGrid.style.setProperty("--stamp-angle", `${stampAngle}deg`);
 
-  stamps.forEach((stamp) => {
+  const options = [{ id: "none", name: "無印章" }, ...stamps];
+  options.forEach((stamp) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "stamp-option";
     button.dataset.stampId = stamp.id;
-    button.setAttribute("aria-pressed", String(stamp.id === state.selectedStamp.id));
+    button.classList.toggle("stamp-option--none", !stamp.src);
+    const art = stamp.src
+      ? `<img src="${stamp.src}" alt="" crossorigin="anonymous" decoding="async" />`
+      : '<i data-lucide="image"></i>';
     button.innerHTML = `
-      <span class="stamp-art">
-        <img src="${stamp.src}" alt="${stamp.name}" crossorigin="anonymous" decoding="async" />
-      </span>
+      <span class="stamp-art" aria-hidden="true">${art}</span>
       <span class="stamp-name">${stamp.name}</span>
     `;
     fragment.append(button);
   });
 
   elements.stampGrid.replaceChildren(fragment);
+  updateStampSelection();
+}
+
+function setStampSelection(stamp) {
+  stampRequestId += 1;
+  state.selectedStamp = stamp;
+  state.selectedStampArtwork = null;
+  updateStampSelection();
 }
 
 async function selectStamp(stampId) {
-  const stamp = stamps.find((item) => item.id === stampId);
-  if (!stamp) return;
-
-  const requestId = ++stampRequestId;
-  state.selectedStamp = stamp;
-  state.selectedStampArtwork = null;
-  drawComposite();
-  updateStampSelection();
+  const stamp = stamps.find((item) => item.id === stampId) ?? null;
+  setStampSelection(stamp);
+  const requestId = stampRequestId;
   refreshStatus();
+  drawComposite();
   updateDownloadState();
+  if (!stamp) return;
 
   try {
     const artwork = await loadStamp(stamp);
@@ -216,18 +215,21 @@ async function selectStamp(stampId) {
     state.selectedStampArtwork = null;
     drawComposite();
     updateDownloadState();
-    if (state.includeStamp) setStatus("印章載入失敗");
+    setStatus("印章載入失敗，請重試或選擇無印章");
     console.error(error);
   }
 }
 
 function updateStampSelection() {
+  const selectedId = state.selectedStamp?.id ?? "none";
   elements.stampGrid.querySelectorAll(".stamp-option").forEach((button) => {
     button.setAttribute(
       "aria-pressed",
-      String(button.dataset.stampId === state.selectedStamp.id),
+      String(button.dataset.stampId === selectedId),
     );
   });
+  elements.scaleInput.disabled = !state.selectedStamp;
+  elements.opacityInput.disabled = !state.selectedStamp;
 }
 
 function loadStamp(stamp) {
@@ -315,9 +317,9 @@ async function handleFiles(files, append = false) {
   try {
     const images = await Promise.all(batch.map(readImage));
     if (requestId !== fileRequestId) return;
-    const includeStamp = append && state.sourceImages.length > 1 && state.includeStamp;
     const previous = append ? state.sourceImages : [];
-    if (applyImages([...previous, ...images], state.mergeDirection, includeStamp)) syncMergeControls();
+    const replacing = !append && Boolean(state.baseImage);
+    if (applyImages([...previous, ...images], state.mergeDirection, replacing)) syncMergeControls();
   } catch {
     if (requestId === fileRequestId) setStatus("有圖片無法開啟，請選擇可讀取的圖片檔");
   }
@@ -349,7 +351,7 @@ function joinImages(images, direction) {
   return { image: canvas, width: canvas.width, height: canvas.height, reduced: scale < 1 };
 }
 
-function applyImages(images, direction, includeStamp = state.includeStamp) {
+function applyImages(images, direction, resetStamp = false) {
   const merged = images.length > 1;
   let base;
   try {
@@ -367,7 +369,7 @@ function applyImages(images, direction, includeStamp = state.includeStamp) {
   state.selectedRegion = -1;
   state.sourceImages = images;
   state.mergeDirection = direction;
-  state.includeStamp = !merged || includeStamp;
+  if (resetStamp) setStampSelection(null);
   state.baseImage = base;
   state.baseFileName = merged ? "merged-images" : getBaseFileName(base.name);
   elements.fileName.textContent = merged ? `${images.length} 張圖片` : base.name;
@@ -384,8 +386,6 @@ function syncMergeControls() {
   const merged = state.sourceImages.length > 1;
   elements.addImages.hidden = !state.sourceImages.length;
   elements.mergeControls.hidden = !merged;
-  elements.mergeStampControl.hidden = !merged;
-  elements.mergeStamp.checked = state.includeStamp;
   elements.mergeDirections.forEach((input) => {
     input.checked = input.value === state.mergeDirection;
   });
@@ -451,7 +451,7 @@ function drawComposite() {
   ctx.clearRect(0, 0, baseWidth, baseHeight);
   ctx.drawImage(baseCanvas, 0, 0);
   const artwork = state.selectedStampArtwork;
-  if (!state.includeStamp || !artwork) return;
+  if (!artwork) return;
 
   const fit = Math.min(baseWidth / artwork.width, baseHeight / artwork.height);
   const scale = fit * (state.scale / 100);
@@ -475,7 +475,7 @@ function drawComposite() {
 
 function downloadComposite() {
   if (elements.downloadButton.disabled) return;
-  const fileName = state.includeStamp ? `${state.baseFileName}-stamped.png` : `${state.baseFileName}.png`;
+  const fileName = state.selectedStamp ? `${state.baseFileName}-stamped.png` : `${state.baseFileName}.png`;
 
   cancelSelection();
   drawComposite();
@@ -503,7 +503,7 @@ function downloadComposite() {
 
 function updateDownloadState() {
   syncBaseControls();
-  elements.downloadButton.disabled = !state.baseImage || (state.includeStamp && !state.selectedStampArtwork);
+  elements.downloadButton.disabled = !state.baseImage || Boolean(state.selectedStamp && !state.selectedStampArtwork);
 }
 
 function setStatus(message) {
@@ -516,7 +516,7 @@ function refreshStatus() {
     return;
   }
 
-  const stamp = state.includeStamp ? ` · ${state.selectedStamp.name}` : "";
+  const stamp = state.selectedStamp ? ` · ${state.selectedStamp.name}` : "";
   setStatus(`${elements.fileName.textContent}${stamp}`);
 }
 

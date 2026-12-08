@@ -173,8 +173,7 @@ input:focus-visible {
 
 #fileInput,
 #addFileInput,
-#addImages[hidden],
-.stamp-toggle[hidden] {
+#addImages[hidden] {
   display: none;
 }
 
@@ -188,8 +187,7 @@ input:focus-visible {
   border-radius: 8px;
 }
 
-.merge-direction label,
-.stamp-toggle {
+.merge-direction label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -197,13 +195,8 @@ input:focus-visible {
   cursor: pointer;
 }
 
-.merge-direction input,
-.stamp-toggle input {
+.merge-direction input {
   accent-color: var(--accent);
-}
-
-.stamp-toggle {
-  margin-bottom: 8px;
 }
 
 .merge-list {
@@ -359,6 +352,10 @@ svg {
   object-fit: contain;
   transform: rotate(var(--stamp-angle, 0deg));
   filter: drop-shadow(0 6px 8px rgba(25, 27, 31, 0.13));
+}
+
+.stamp-option--none .stamp-art {
+  color: var(--muted);
 }
 
 .stamp-name {
