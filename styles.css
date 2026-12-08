@@ -597,7 +597,10 @@ svg {
 #selectionBox { position: absolute; pointer-events: none; border: 1px solid white; outline: 1px dashed black; outline-offset: -1px; }
 #selectionBox.red-frame-draft { border-color: var(--annotation-red); outline: 0; }
 #selectionBox[hidden] { display: none; }
-#regionSelect { display: block; width: 100%; min-height: 42px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); padding: 8px; }
+#regionSelect, .editor-select { display: block; width: 100%; min-height: 42px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); padding: 8px; font: inherit; }
+#stampOffsets { margin-top: 12px; }
+#stampOffsets .range-heading:not(:first-child) { margin-top: 10px; }
+#stampOffsets output { color: var(--accent-strong); font-variant-numeric: tabular-nums; }
 .help-text { font-size: .82rem; line-height: 1.6; color: var(--muted); }
 .edit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .secondary-button:disabled { opacity: .5; cursor: not-allowed; }

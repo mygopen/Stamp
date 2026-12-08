@@ -54,6 +54,12 @@ const elements = {
   scaleValue: document.querySelector("#scaleValue"),
   opacityInput: document.querySelector("#opacityInput"),
   opacityValue: document.querySelector("#opacityValue"),
+  stampPosition: document.querySelector("#stampPosition"),
+  stampOffsets: document.querySelector("#stampOffsets"),
+  stampOffsetX: document.querySelector("#stampOffsetX"),
+  stampOffsetY: document.querySelector("#stampOffsetY"),
+  stampOffsetXValue: document.querySelector("#stampOffsetXValue"),
+  stampOffsetYValue: document.querySelector("#stampOffsetYValue"),
   downloadButton: document.querySelector("#downloadButton"),
   emptyState: document.querySelector("#emptyState"),
   previewEditor: document.querySelector("#previewEditor"),
@@ -85,6 +91,7 @@ const stampCache = new Map();
 const stampAngle = -15;
 const maxMergeSide = 4096;
 const maxMergeImages = 20;
+const mergeBorder = 2;
 const redFrameColor = getComputedStyle(elements.canvas).getPropertyValue("--annotation-red").trim() || "#e51e2a";
 
 const state = {
@@ -100,6 +107,9 @@ const state = {
   baseFileName: "stamped-image",
   selectedStamp: null,
   selectedStampArtwork: null,
+  stampPosition: "center",
+  stampOffsetX: 0,
+  stampOffsetY: 0,
   scale: Number(elements.scaleInput.value),
   opacity: Number(elements.opacityInput.value),
 };
@@ -158,6 +168,17 @@ function bindEvents() {
     elements.opacityValue.textContent = `${state.opacity}%`;
     drawComposite();
   });
+
+  elements.stampPosition.addEventListener("change", () => {
+    state.stampPosition = elements.stampPosition.value;
+    drawComposite();
+  });
+  for (const axis of ["stampOffsetX", "stampOffsetY"]) {
+    elements[axis].addEventListener("input", () => {
+      state[axis] = Number(elements[axis].value);
+      drawComposite();
+    });
+  }
 
   elements.downloadButton.addEventListener("click", downloadComposite);
 
@@ -247,6 +268,28 @@ function updateStampSelection() {
   });
   elements.scaleInput.disabled = !state.selectedStamp;
   elements.opacityInput.disabled = !state.selectedStamp;
+  syncStampPosition();
+}
+
+function syncStampPosition(spaceX = 0, spaceY = 0) {
+  const manual = state.stampPosition === "manual";
+  elements.stampPosition.value = state.stampPosition;
+  elements.stampPosition.disabled = !state.selectedStamp;
+  elements.stampOffsets.hidden = !state.selectedStamp || !manual;
+  for (const [axis, space, negative, positive] of [
+    ["stampOffsetX", spaceX, "左", "右"],
+    ["stampOffsetY", spaceY, "上", "下"],
+  ]) {
+    const input = elements[axis];
+    const value = state[axis];
+    input.value = value;
+    input.disabled = !state.selectedStamp || !manual || space < 0.01;
+    const label = input.disabled ? "置中" : value === 0
+      ? "置中"
+      : `${value < 0 ? negative : positive} ${Math.abs(value)}%`;
+    elements[`${axis}Value`].textContent = label;
+    input.setAttribute("aria-valuetext", label);
+  }
 }
 
 function loadStamp(stamp) {
@@ -352,23 +395,29 @@ function joinImages(images, direction) {
   const shared = Math.min(...images.map((image) => image[cross]));
   const lengths = images.map((image) => shared * image[along] / image[cross]);
   let sizes = lengths.map((length) => Math.max(1, Math.floor(length)));
-  const longestSide = Math.max(shared, sizes.reduce((sum, size) => sum + size, 0));
-  // Leave room for each image to occupy at least one pixel after rounding.
-  const scale = longestSide > maxMergeSide ? (maxMergeSide - images.length) / longestSide : 1;
+  const alongBorders = mergeBorder * (images.length + 1);
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  const alongLimit = maxMergeSide - alongBorders;
+  // Allow one extra pixel per image when rounding very narrow images up to one pixel.
+  const alongScale = total > alongLimit ? (alongLimit - images.length) / total : 1;
+  const scale = Math.min(alongScale, (maxMergeSide - 2 * mergeBorder) / shared);
   const crossSize = Math.max(1, Math.floor(shared * scale));
-  if (scale < 1) sizes = lengths.map((length) => Math.max(1, Math.floor(length * scale)));
+  if (scale < 1) sizes = sizes.map((size) => Math.max(1, Math.floor(size * scale)));
   const canvas = document.createElement("canvas");
-  canvas[cross] = crossSize;
-  canvas[along] = sizes.reduce((sum, size) => sum + size, 0);
+  canvas[cross] = crossSize + 2 * mergeBorder;
+  canvas[along] = sizes.reduce((sum, size) => sum + size, alongBorders);
   const mergeCtx = canvas.getContext("2d");
-  let offset = 0;
+  const separators = [];
+  let offset = mergeBorder;
   images.forEach(({ image }, index) => {
     const size = sizes[index];
-    if (horizontal) mergeCtx.drawImage(image, offset, 0, size, crossSize);
-    else mergeCtx.drawImage(image, 0, offset, crossSize, size);
+    if (horizontal) mergeCtx.drawImage(image, offset, mergeBorder, size, crossSize);
+    else mergeCtx.drawImage(image, mergeBorder, offset, crossSize, size);
     offset += size;
+    if (index < images.length - 1) separators.push(offset);
+    offset += mergeBorder;
   });
-  return { image: canvas, width: canvas.width, height: canvas.height, reduced: scale < 1 };
+  return { image: canvas, width: canvas.width, height: canvas.height, reduced: scale < 1, horizontal, separators };
 }
 
 function applyImages(images, direction, resetStamp = false) {
@@ -390,7 +439,12 @@ function applyImages(images, direction, resetStamp = false) {
   state.redFrames = [];
   state.sourceImages = images;
   state.mergeDirection = direction;
-  if (resetStamp) setStampSelection(null);
+  if (resetStamp) {
+    state.stampPosition = "center";
+    state.stampOffsetX = 0;
+    state.stampOffsetY = 0;
+    setStampSelection(null);
+  }
   state.baseImage = base;
   state.baseFileName = merged ? "merged-images" : getBaseFileName(base.name);
   elements.fileName.textContent = merged ? `${images.length} 張圖片` : base.name;
@@ -471,6 +525,7 @@ function drawComposite() {
   }
   ctx.clearRect(0, 0, baseWidth, baseHeight);
   ctx.drawImage(baseCanvas, 0, 0);
+  drawMergeBorders(state.baseImage);
   drawStamp(baseWidth, baseHeight);
   ctx.fillStyle = redFrameColor;
   const defaultThickness = Math.max(2, Math.round(Math.min(baseWidth, baseHeight) * 0.009));
@@ -483,14 +538,36 @@ function drawComposite() {
   }
 }
 
+function drawMergeBorders({ width, height, horizontal, separators }) {
+  if (!separators) return;
+  ctx.fillStyle = "#CCCCCC";
+  ctx.fillRect(0, 0, width, mergeBorder);
+  ctx.fillRect(0, height - mergeBorder, width, mergeBorder);
+  ctx.fillRect(0, 0, mergeBorder, height);
+  ctx.fillRect(width - mergeBorder, 0, mergeBorder, height);
+  for (const offset of separators) {
+    if (horizontal) ctx.fillRect(offset, 0, mergeBorder, height);
+    else ctx.fillRect(0, offset, width, mergeBorder);
+  }
+}
+
 function drawStamp(baseWidth, baseHeight) {
   const artwork = state.selectedStampArtwork;
-  if (!artwork) return;
+  if (!artwork) {
+    syncStampPosition();
+    return;
+  }
 
   const fit = Math.min(baseWidth / artwork.width, baseHeight / artwork.height);
   const scale = fit * (state.scale / 100);
   const width = artwork.width * scale;
   const height = artwork.height * scale;
+  const spaceX = Math.max(0, baseWidth - width);
+  const spaceY = Math.max(0, baseHeight - height);
+  const manual = state.stampPosition === "manual";
+  const x = spaceX * (manual ? (state.stampOffsetX + 100) / 200 : 0.5);
+  const y = spaceY * (manual ? (state.stampOffsetY + 100) / 200 : 0.5);
+  syncStampPosition(spaceX, spaceY);
   ctx.save();
   ctx.globalAlpha = state.opacity / 100;
   ctx.drawImage(
@@ -499,8 +576,8 @@ function drawStamp(baseWidth, baseHeight) {
     artwork.y,
     artwork.width,
     artwork.height,
-    (baseWidth - width) / 2,
-    (baseHeight - height) / 2,
+    x,
+    y,
     width,
     height,
   );

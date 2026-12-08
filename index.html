@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>印章合成</title>
-    <link rel="stylesheet" href="./styles.css?v=20261208-5" />
+    <link rel="stylesheet" href="./styles.css?v=20261208-6" />
   </head>
   <body>
     <div class="app-shell">
@@ -99,6 +99,27 @@
           </section>
 
           <section class="control-group">
+            <h2><label for="stampPosition">印章位置</label></h2>
+            <select id="stampPosition" class="editor-select" disabled>
+              <option value="center">絕對置中</option>
+              <option value="manual">手動調整</option>
+            </select>
+            <div id="stampOffsets" hidden>
+              <div class="range-heading">
+                <label for="stampOffsetX">水平位置</label>
+                <output id="stampOffsetXValue" for="stampOffsetX">置中</output>
+              </div>
+              <input id="stampOffsetX" class="range-input" type="range" min="-100" max="100" value="0" />
+              <div class="range-heading">
+                <label for="stampOffsetY">垂直位置</label>
+                <output id="stampOffsetYValue" for="stampOffsetY">置中</output>
+              </div>
+              <input id="stampOffsetY" class="range-input" type="range" min="-100" max="100" value="0" />
+              <p class="help-text">滑桿控制印章在圖片內的位置。如果某個方向沒有移動空間，可先縮小印章。</p>
+            </div>
+          </section>
+
+          <section class="control-group">
             <div class="range-heading">
               <h2><label for="scaleInput">印章大小</label></h2>
               <output id="scaleValue" for="scaleInput">42%</output>
@@ -160,6 +181,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script src="./script.js?v=20261208-5"></script>
+    <script src="./script.js?v=20261208-6"></script>
   </body>
 </html>

@@ -121,8 +121,28 @@ const pngCtx=transparent.getContext('2d');pngCtx.drawImage(anglePng,0,0);
 check(Math.abs(measureStampAngle(pngCtx)+15)<0.8,'匯出 PNG 的實際印章邊框傾斜 -15°');
 range('scaleInput',60);
 check(hasInk(399,0,1,500) && !hasInk(0,0,1,500) && !hasInk(799,0,1,500),'印章縮小後維持置中並留有邊距');
+const centeredStamp=el('resultCanvas').toDataURL();
+function positionMode(mode){
+  el('stampPosition').value=mode;
+  el('stampPosition').dispatchEvent(new w.Event('change'));
+}
+positionMode('manual');
+range('stampOffsetX',100);
+check(hasInk(799,0,1,500) && !hasInk(0,0,1,500) && !hasInk(0,0,800,1),'印章水平可貼右邊且垂直位置維持置中');
+range('stampOffsetY',-100);
+check(hasInk(799,0,1,500) && hasInk(0,0,800,1) && !hasInk(0,499,800,1),'印章垂直可貼上邊且水平位置不變');
+const movedStamp=await createImageBitmap(await new Promise(resolve=>el('resultCanvas').toBlob(resolve,'image/png')));
+const movedExport=document.createElement('canvas');
+movedExport.width=800;movedExport.height=500;
+movedExport.getContext('2d').drawImage(movedStamp,0,0);
+check(movedExport.toDataURL()===el('resultCanvas').toDataURL(),'PNG 匯出保留手動調整的印章位置');
+positionMode('center');
+check(el('stampOffsets').hidden && el('resultCanvas').toDataURL()===centeredStamp,'絕對置中可精確恢復水平與垂直的中心');
 range('scaleInput',100);
 check(el('scaleValue').textContent==='100%' && hasInk(0,0,1,500) && hasInk(799,0,1,500),'100% 印章可見圖案碰到左右邊緣');
+positionMode('manual');
+check(el('stampOffsetX').disabled && !el('stampOffsetY').disabled,'印章貼滿寬度時仍可沿垂直方向調整');
+positionMode('center');
 await uploadTransparent(200);
 await chooseStamp('wrong');
 check(hasInk(0,0,800,1) && hasInk(0,199,800,1) && !hasInk(0,0,1,200) && !hasInk(799,0,1,200),'100% 在超寬圖片碰到上下邊緣且保持比例');
@@ -160,17 +180,22 @@ async function sendFiles(input,files){
   await pause();
 }
 await sendFiles('fileInput',[red,blue]);
-check(c.width===160 && c.height===80 && pixel(0,0)[0]===255 && pixel(159,79)[2]===255,'多選水平合併依順序排列，等比例對齊高度');
+const isMergeBorder=(x,y)=>pixel(x,y).join(',')==='204,204,204,255';
+check(c.width===166 && c.height===84 && pixel(2,2)[0]===255 && pixel(163,81)[2]===255,'多選水平合併依順序排列，等比例對齊高度');
+check(isMergeBorder(0,40) && isMergeBorder(1,40) && isMergeBorder(122,40) && isMergeBorder(123,40) &&
+  pixel(121,40)[0]===255 && pixel(124,40)[2]===255 && isMergeBorder(165,40),'水平合併有 2px 的 #CCCCCC 外框與間隔');
 check(!el('mergeControls').hidden && noStampSelected() && !el('downloadButton').disabled,'多圖合併預設可直接下載無印章版本');
 d.querySelector('[name="mergeDirection"][value="vertical"]').click();
-check(c.width===60 && c.height===160 && pixel(0,0)[0]===255 && pixel(59,159)[2]===255,'垂直合併依順序排列，等比例對齊寬度');
-check(el('mergeSize').textContent==='60 × 160 px','合併尺寸與預覽同步');
+check(c.width===64 && c.height===166 && pixel(2,2)[0]===255 && pixel(61,163)[2]===255,'垂直合併依順序排列，等比例對齊寬度');
+check(isMergeBorder(32,0) && isMergeBorder(32,1) && isMergeBorder(32,42) && isMergeBorder(32,43) &&
+  pixel(32,41)[0]===255 && pixel(32,44)[2]===255 && isMergeBorder(32,165),'垂直合併有 2px 的 #CCCCCC 外框與間隔');
+check(el('mergeSize').textContent==='64 × 166 px','合併尺寸包含外框與間隔');
 el('mergeList').querySelector('[data-action="later"]').click();
-check(pixel(0,0)[2]===255 && pixel(59,159)[0]===255,'調整順序後預覽互換');
+check(pixel(2,2)[2]===255 && pixel(61,163)[0]===255,'調整順序後預覽互換');
 await sendFiles('addFileInput',[green]);
-check(c.height===220 && pixel(0,219)[1]===255,'加入圖片保留現有方向與順序');
+check(c.height===228 && pixel(2,225)[1]===255,'加入圖片保留現有方向與順序');
 el('mergeList').lastElementChild.querySelector('[data-action="remove"]').click();
-check(c.height===160 && el('mergeList').children.length===2,'移除圖片後重新合併');
+check(c.height===166 && el('mergeList').children.length===2,'移除圖片後重新合併');
 const unstamped=c.toDataURL();
 await chooseStamp('wrong');
 check(stampOption('wrong').getAttribute('aria-pressed')==='true' && c.toDataURL()!==unstamped,'可在拼貼後加上印章');
@@ -183,21 +208,22 @@ for(let i=0;i<50&&!exported;i++) await pause();
 w.HTMLAnchorElement.prototype.click=originalClick;
 check(exported?.name==='merged-images.png','合併圖使用獨立下載檔名');
 const mergedPng=await createImageBitmap(await fetch(exported.url).then(r=>r.blob()));
-out.width=60;out.height=160;out.getContext('2d').drawImage(mergedPng,0,0);
+out.width=64;out.height=166;out.getContext('2d').drawImage(mergedPng,0,0);
 check(out.toDataURL()===c.toDataURL(),'下載的合併 PNG 與預覽逐像素一致');
 el('mergeList').lastElementChild.querySelector('[data-action="remove"]').click();
 check(el('mergeControls').hidden && noStampSelected() && !el('downloadButton').disabled,
   '拼貼移除到只剩一張時維持無印章');
 await sendFiles('drop',[red,blue]);
-check(c.width===60 && c.height===160 && pixel(0,0)[0]===255,'拖入多張圖片可合併');
+check(c.width===64 && c.height===166 && pixel(2,2)[0]===255,'拖入多張圖片可合併');
 range('brightnessInput',50);
-check(pixel(0,0)[0]===128 && pixel(59,159)[2]===128,'合併圖可沿用底圖亮度工具');
+check(pixel(2,2)[0]===128 && pixel(61,163)[2]===128 && isMergeBorder(32,42),'合併圖可沿用亮度工具，灰色間隔不受影響');
 await sendFiles('addFileInput',[new w.File(['invalid'],'broken.png',{type:'image/png'})]);
-check(c.height===160 && pixel(0,0)[0]===128 && el('mergeList').children.length===2 && el('statusText').textContent.includes('無法開啟'),'圖片讀取失敗時保留原合併結果與編輯');
+check(c.height===166 && pixel(2,2)[0]===128 && el('mergeList').children.length===2 && el('statusText').textContent.includes('無法開啟'),'圖片讀取失敗時保留原合併結果與編輯');
 const wide=await colorFile('wide.png',2500,40,'lime');
 d.querySelector('[name="mergeDirection"][value="horizontal"]').click();
 await sendFiles('fileInput',[wide,wide]);
-check(c.width<=4096 && pixel(0,0)[1]===255 && pixel(c.width-1,c.height-1)[1]===255 && el('mergeSize').textContent.includes('已縮小'),'超大合併圖自動縮小並保留所有圖片');
+check(c.width<=4096 && pixel(2,2)[1]===255 && pixel(c.width-3,c.height-3)[1]===255 && isMergeBorder(c.width-1,2) &&
+  el('mergeSize').textContent.includes('已縮小'),'超大合併圖自動縮小並保留所有圖片和框線');
 await uploadTransparent(500);
 range('scaleInput',60);
 for(const [id,label,channel] of [['verdict-true','真的',1],['verdict-false','假的',0],['verdict-misleading','誤解',0]]){
