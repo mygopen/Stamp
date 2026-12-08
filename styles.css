@@ -10,6 +10,7 @@
   --accent-strong: #0a6f70;
   --accent-soft: #e4f5f2;
   --danger: #d64045;
+  --annotation-red: #e51e2a;
   --gold: #d99b26;
   --shadow: 0 20px 50px rgba(25, 27, 31, 0.12);
 }
@@ -455,7 +456,36 @@ svg {
   box-shadow: var(--shadow);
 }
 
-.canvas-frame[hidden],
+.preview-editor {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.preview-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.preview-tools .secondary-button {
+  min-width: 0;
+  padding-inline: 12px;
+}
+
+#redFrameToggle {
+  color: var(--annotation-red);
+}
+
+#redFrameToggle[aria-pressed="true"] {
+  border-color: var(--annotation-red);
+  background: #fff0f1;
+}
+
+.preview-editor[hidden],
 .empty-state[hidden] {
   display: none;
 }
@@ -465,7 +495,7 @@ svg {
   width: auto;
   height: auto;
   max-width: min(100%, 1180px);
-  max-height: calc(100vh - 126px);
+  max-height: calc(100vh - 188px);
 }
 
 @media (max-width: 900px) {
@@ -557,8 +587,9 @@ svg {
 /* Keep the desktop editor within the viewport so controls can scroll. */
 @media (min-width: 901px) { .app-shell { height: 100dvh; } }
 .canvas-frame { position: relative; }
-#resultCanvas.mosaic-mode { touch-action: none; cursor: crosshair; }
+#resultCanvas.draw-mode { touch-action: none; cursor: crosshair; }
 #selectionBox { position: absolute; pointer-events: none; border: 1px solid white; outline: 1px dashed black; outline-offset: -1px; }
+#selectionBox.red-frame-draft { border-color: var(--annotation-red); outline: 0; }
 #selectionBox[hidden] { display: none; }
 #regionSelect { display: block; width: 100%; min-height: 42px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); padding: 8px; }
 .help-text { font-size: .82rem; line-height: 1.6; color: var(--muted); }

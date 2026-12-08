@@ -55,6 +55,7 @@ const elements = {
   opacityValue: document.querySelector("#opacityValue"),
   downloadButton: document.querySelector("#downloadButton"),
   emptyState: document.querySelector("#emptyState"),
+  previewEditor: document.querySelector("#previewEditor"),
   canvasFrame: document.querySelector("#canvasFrame"),
   canvas: document.querySelector("#resultCanvas"),
   statusText: document.querySelector("#statusText"),
@@ -62,6 +63,9 @@ const elements = {
   mergeDirections: document.querySelectorAll('[name="mergeDirection"]'),
   mergeList: document.querySelector("#mergeList"),
   mergeSize: document.querySelector("#mergeSize"),
+  redFrameToggle: document.querySelector("#redFrameToggle"),
+  previewUndo: document.querySelector("#previewUndo"),
+  clearRedFrames: document.querySelector("#clearRedFrames"),
 };
 
 ["brightnessInput", "brightnessValue", "resetBrightness", "mosaicToggle", "mosaicSize", "mosaicSizeValue", "undoEdit", "clearMosaic", "regionCount", "selectionBox", "regionSelect", "deselectRegion", "mosaicSizeLabel"].forEach((id) => {
@@ -79,6 +83,7 @@ const stampCache = new Map();
 const stampAngle = -15;
 const maxMergeSide = 4096;
 const maxMergeImages = 20;
+const redFrameColor = getComputedStyle(elements.canvas).getPropertyValue("--annotation-red").trim() || "#e51e2a";
 
 const state = {
   baseImage: null,
@@ -88,7 +93,8 @@ const state = {
   mosaicSize: 20,
   regions: [],
   selectedRegion: -1,
-  mosaicMode: false,
+  drawMode: null,
+  redFrames: [],
   baseFileName: "stamped-image",
   selectedStamp: null,
   selectedStampArtwork: null,
@@ -367,6 +373,7 @@ function applyImages(images, direction, resetStamp = false) {
   state.brightness = 100;
   state.regions = [];
   state.selectedRegion = -1;
+  state.redFrames = [];
   state.sourceImages = images;
   state.mergeDirection = direction;
   if (resetStamp) setStampSelection(null);
@@ -374,7 +381,7 @@ function applyImages(images, direction, resetStamp = false) {
   state.baseFileName = merged ? "merged-images" : getBaseFileName(base.name);
   elements.fileName.textContent = merged ? `${images.length} 張圖片` : base.name;
   elements.emptyState.hidden = true;
-  elements.canvasFrame.hidden = false;
+  elements.previewEditor.hidden = false;
   baseDirty = true;
   refreshStatus();
   drawComposite();
@@ -450,6 +457,19 @@ function drawComposite() {
   }
   ctx.clearRect(0, 0, baseWidth, baseHeight);
   ctx.drawImage(baseCanvas, 0, 0);
+  drawStamp(baseWidth, baseHeight);
+  ctx.fillStyle = redFrameColor;
+  const defaultThickness = Math.max(2, Math.round(Math.min(baseWidth, baseHeight) * 0.009));
+  for (const { x, y, width, height } of state.redFrames) {
+    const thickness = Math.min(defaultThickness, Math.floor(Math.min(width, height) / 2));
+    ctx.fillRect(x, y, width, thickness);
+    ctx.fillRect(x, y + height - thickness, width, thickness);
+    ctx.fillRect(x, y + thickness, thickness, height - 2 * thickness);
+    ctx.fillRect(x + width - thickness, y + thickness, thickness, height - 2 * thickness);
+  }
+}
+
+function drawStamp(baseWidth, baseHeight) {
   const artwork = state.selectedStampArtwork;
   if (!artwork) return;
 
@@ -532,7 +552,13 @@ function refreshIcons() {
 }
 
 function snapshot() {
-  return { selectedRegion: state.selectedRegion, brightness: state.brightness, mosaicSize: state.mosaicSize, regions: state.regions.map((r) => ({ ...r })) };
+  return {
+    selectedRegion: state.selectedRegion,
+    brightness: state.brightness,
+    mosaicSize: state.mosaicSize,
+    regions: state.regions.map((r) => ({ ...r })),
+    redFrames: state.redFrames,
+  };
 }
 function remember(before = snapshot()) {
   history.push(before);
@@ -547,7 +573,9 @@ function syncBaseControls() {
   const disabled = !state.baseImage;
   ["brightnessInput", "resetBrightness", "mosaicToggle", "mosaicSize"].forEach((id) => { elements[id].disabled = disabled; });
   elements.undoEdit.disabled = disabled || history.length === 0;
+  elements.previewUndo.disabled = elements.undoEdit.disabled;
   elements.clearMosaic.disabled = disabled || state.regions.length === 0;
+  elements.clearRedFrames.disabled = disabled || state.redFrames.length === 0;
   elements.brightnessInput.value = state.brightness;
   elements.brightnessValue.textContent = `${state.brightness}%`;
   const current = state.regions[state.selectedRegion];
@@ -561,8 +589,10 @@ function syncBaseControls() {
   elements.deselectRegion.disabled = disabled || (!current && !selection);
   updateSelectionBox();
   elements.regionCount.textContent = state.regions.length ? `已框選 ${state.regions.length} 個區域` : "尚未框選區域";
-  elements.mosaicToggle.setAttribute("aria-pressed", String(state.mosaicMode));
-  elements.canvas.classList.toggle("mosaic-mode", state.mosaicMode);
+  elements.mosaicToggle.setAttribute("aria-pressed", String(state.drawMode === "mosaic"));
+  elements.redFrameToggle.setAttribute("aria-pressed", String(state.drawMode === "red-frame"));
+  elements.canvas.classList.toggle("draw-mode", Boolean(state.drawMode));
+  elements.canvas.setAttribute("aria-describedby", state.drawMode === "red-frame" ? "redFrameHelp" : "mosaicHelp");
 }
 function renderBase() {
   const { width: w, height: h, image } = state.baseImage;
@@ -615,7 +645,9 @@ function selectionRect(a, b) {
   const x = Math.floor(Math.min(a.x, b.x)), y = Math.floor(Math.min(a.y, b.y));
   return { x, y, width: Math.ceil(Math.max(a.x, b.x)) - x, height: Math.ceil(Math.max(a.y, b.y)) - y };
 }
-function updateSelectionBox(rect = selection?.rect || state.regions[state.selectedRegion]) {
+function updateSelectionBox() {
+  const drawingRedFrame = state.drawMode === "red-frame";
+  const rect = selection?.rect || (!drawingRedFrame && state.regions[state.selectedRegion]);
   if (!rect || !state.baseImage) { elements.selectionBox.hidden = true; return; }
   const canvasRect = elements.canvas.getBoundingClientRect();
   const frameRect = elements.canvasFrame.getBoundingClientRect();
@@ -625,6 +657,7 @@ function updateSelectionBox(rect = selection?.rect || state.regions[state.select
     width: `${rect.width * canvasRect.width / elements.canvas.width}px`,
     height: `${rect.height * canvasRect.height / elements.canvas.height}px`,
   });
+  elements.selectionBox.classList.toggle("red-frame-draft", drawingRedFrame);
   elements.selectionBox.hidden = false;
 }
 // Cancel only the unfinished gesture; a committed selection remains visible.
@@ -637,6 +670,20 @@ function cancelSelection() {
 function deselectRegion() {
   cancelSelection(); state.selectedRegion = -1; syncBaseControls();
 }
+function undoEdit() {
+  cancelSelection();
+  const previous = history.pop();
+  if (!previous) return;
+  Object.assign(state, previous);
+  changedBase();
+}
+
+function toggleDrawMode(mode) {
+  cancelSelection();
+  state.drawMode = state.drawMode === mode ? null : mode;
+  syncBaseControls();
+}
+
 function bindBaseEdits() {
   [["brightnessInput", "brightness"], ["mosaicSize", "mosaicSize"]].forEach(([id, key]) => {
     elements[id].addEventListener("input", () => {
@@ -660,17 +707,19 @@ function bindBaseEdits() {
   elements.clearMosaic.addEventListener("click", () => {
     cancelSelection(); remember(); state.regions = []; state.selectedRegion = -1; changedBase();
   });
-  elements.undoEdit.addEventListener("click", () => {
+  elements.clearRedFrames.addEventListener("click", () => {
     cancelSelection();
-    const previous = history.pop();
-    if (previous) Object.assign(state, previous);
-    changedBase();
+    remember();
+    state.redFrames = [];
+    syncBaseControls();
+    drawComposite();
   });
-  elements.mosaicToggle.addEventListener("click", () => {
-    cancelSelection(); state.mosaicMode = !state.mosaicMode; syncBaseControls();
-  });
+  elements.undoEdit.addEventListener("click", undoEdit);
+  elements.previewUndo.addEventListener("click", undoEdit);
+  elements.mosaicToggle.addEventListener("click", () => toggleDrawMode("mosaic"));
+  elements.redFrameToggle.addEventListener("click", () => toggleDrawMode("red-frame"));
   elements.canvas.addEventListener("pointerdown", (event) => {
-    if (!state.baseImage || !state.mosaicMode || selection || !event.isPrimary || event.button !== 0) return;
+    if (!state.baseImage || !state.drawMode || selection || !event.isPrimary || event.button !== 0) return;
     event.preventDefault();
     selection = { id: event.pointerId, start: imagePoint(event) };
     elements.canvas.setPointerCapture(event.pointerId);
@@ -685,6 +734,14 @@ function bindBaseEdits() {
     const end = imagePoint(event), start = selection.start;
     const r = selectionRect(start, end);
     cancelSelection();
+    if (state.drawMode === "red-frame") {
+      if (Math.abs(end.x - start.x) < 4 || Math.abs(end.y - start.y) < 4) return;
+      remember();
+      state.redFrames = [...state.redFrames, r];
+      syncBaseControls();
+      drawComposite();
+      return;
+    }
     if (Math.abs(end.x - start.x) < 1 || Math.abs(end.y - start.y) < 1) {
       state.selectedRegion = state.regions.findLastIndex((region) => end.x >= region.x && end.x <= region.x + region.width && end.y >= region.y && end.y <= region.y + region.height);
       syncBaseControls(); return;
@@ -692,8 +749,16 @@ function bindBaseEdits() {
     remember(); state.regions.push({ ...r, size: state.mosaicSize });
     state.selectedRegion = state.regions.length - 1; changedBase();
   });
-  ["pointercancel", "lostpointercapture"].forEach((name) => elements.canvas.addEventListener(name, cancelSelection));
-  window.addEventListener("keydown", (event) => { if (event.key === "Escape") deselectRegion(); });
+  ["pointercancel", "lostpointercapture"].forEach((name) => {
+    elements.canvas.addEventListener(name, (event) => {
+      if (selection?.id === event.pointerId) cancelSelection();
+    });
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (state.drawMode === "red-frame") toggleDrawMode("red-frame");
+    else deselectRegion();
+  });
   elements.deselectRegion.addEventListener("click", deselectRegion);
   elements.regionSelect.addEventListener("change", () => {
     cancelSelection(); state.selectedRegion = Number(elements.regionSelect.value); syncBaseControls();

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>印章合成</title>
-    <link rel="stylesheet" href="./styles.css?v=20261208-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261208-4" />
   </head>
   <body>
     <div class="app-shell">
@@ -57,7 +57,7 @@
               </fieldset>
               <output id="mergeSize" class="help-text" aria-live="polite"></output>
               <ol id="mergeList" class="merge-list" aria-label="圖片順序"></ol>
-              <p class="help-text">水平合併會對齊高度，垂直合併會對齊寬度。變更排列會重設底圖亮度與馬賽克。</p>
+              <p class="help-text">水平合併會對齊高度，垂直合併會對齊寬度。變更排列會重設亮度、馬賽克與紅框。</p>
             </div>
           </section>
 
@@ -138,15 +138,23 @@
             </button>
           </div>
 
-          <div class="canvas-frame" id="canvasFrame" hidden>
-            <canvas id="resultCanvas" aria-label="底圖與印章預覽" aria-describedby="mosaicHelp"></canvas>
-            <div id="selectionBox" aria-hidden="true" hidden></div>
+          <div class="preview-editor" id="previewEditor" hidden>
+            <div class="preview-tools" role="group" aria-label="圖片標註">
+              <button id="redFrameToggle" class="secondary-button" type="button" aria-pressed="false" aria-describedby="redFrameHelp">畫紅框</button>
+              <button id="previewUndo" class="secondary-button" type="button" aria-label="撤銷上一步" disabled>撤銷</button>
+              <button id="clearRedFrames" class="secondary-button" type="button" disabled>清除紅框</button>
+            </div>
+            <span id="redFrameHelp" hidden>啟用後在圖片上拖曳，可畫多個紅框。再按一次或按 Esc 結束畫框。</span>
+            <div class="canvas-frame" id="canvasFrame">
+              <canvas id="resultCanvas" aria-label="圖片預覽" aria-describedby="mosaicHelp"></canvas>
+              <div id="selectionBox" aria-hidden="true" hidden></div>
+            </div>
           </div>
         </section>
       </main>
     </div>
 
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script src="./script.js?v=20261208-3"></script>
+    <script src="./script.js?v=20261208-4"></script>
   </body>
 </html>
