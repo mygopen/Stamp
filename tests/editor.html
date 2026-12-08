@@ -179,7 +179,7 @@ await sendFiles('fileInput',[wide,wide]);
 check(c.width<=4096 && pixel(0,0)[1]===255 && pixel(c.width-1,c.height-1)[1]===255 && el('mergeSize').textContent.includes('已縮小'),'超大合併圖自動縮小並保留所有圖片');
 await uploadTransparent(500);
 range('scaleInput',60);
-for(const [id,label,channel] of [['verdict-true','真的',1],['verdict-false','假的',0],['verdict-misleading','易誤解',0]]){
+for(const [id,label,channel] of [['verdict-true','真的',1],['verdict-false','假的',0],['verdict-misleading','誤解',0]]){
   const option=d.querySelector(`[data-stamp-id="${id}"]`);
   option.click();
   for(let i=0;i<50&&el('downloadButton').disabled;i++) await pause();

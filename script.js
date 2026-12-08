@@ -2,17 +2,17 @@ const stamps = [
   {
     id: "verdict-true",
     name: "真的",
-    src: "./assets/verdict-true.png",
+    src: "./assets/verdict-true.png?v=20261208-3",
   },
   {
     id: "verdict-false",
     name: "假的",
-    src: "./assets/verdict-false.png",
+    src: "./assets/verdict-false.png?v=20261208-3",
   },
   {
     id: "verdict-misleading",
-    name: "易誤解",
-    src: "./assets/verdict-misleading.png",
+    name: "誤解",
+    src: "./assets/verdict-misleading.png?v=20261208-3",
   },
   {
     id: "wrong",
