@@ -62,7 +62,7 @@ ec.drawImage(stamp.image,stamp.x,stamp.y,stamp.width,stamp.height,232,(500-stamp
 check(expected.toDataURL()===el('resultCanvas').toDataURL(),'亮度與馬賽克不影響印章像素');
 check(!el('rotationInput'),'固定印章角度，無需旋轉滑桿');
 const thumbnails=[...d.querySelectorAll('.stamp-art img')];
-check(thumbnails.length===5 && thumbnails.every(img=>{
+check(thumbnails.length===7 && thumbnails.every(img=>{
   const matrix=new w.DOMMatrix(w.getComputedStyle(img).transform);
   return Math.abs(Math.atan2(matrix.b,matrix.a)*180/Math.PI+15)<0.1;
 }),'所有印章選單縮圖維持原本的 -15° 傾斜角度');
@@ -162,6 +162,25 @@ const wide=await colorFile('wide.png',2500,40,'lime');
 d.querySelector('[name="mergeDirection"][value="horizontal"]').click();
 await sendFiles('fileInput',[wide,wide]);
 check(c.width<=4096 && pixel(0,0)[1]===255 && pixel(c.width-1,c.height-1)[1]===255 && el('mergeSize').textContent.includes('已縮小'),'超大合併圖自動縮小並保留所有圖片');
+await uploadTransparent(500);
+range('scaleInput',60);
+for(const [id,label,channel] of [['verdict-true','真的',1],['verdict-false','假的',0]]){
+  const option=d.querySelector(`[data-stamp-id="${id}"]`);
+  option.click();
+  for(let i=0;i<50&&el('downloadButton').disabled;i++) await pause();
+  check(option.getAttribute('aria-pressed')==='true' && option.textContent.trim()===label && !el('downloadButton').disabled,
+    `選擇「${label}」印章可合成與下載`);
+  const png=await createImageBitmap(await new Promise(resolve=>c.toBlob(resolve,'image/png')));
+  out.width=800;out.height=500;
+  const mergedCtx=out.getContext('2d');mergedCtx.drawImage(png,0,0);
+  const pixels=mergedCtx.getImageData(0,0,800,500).data;
+  let coloredPixels=0;
+  for(let i=0;i<pixels.length;i+=4){
+    if(pixels[i+3]>127 && pixels[i+channel]>pixels[i+1-channel]+70)coloredPixels++;
+  }
+  check(coloredPixels>1000 && pixels[3]===0 && Math.abs(measureStampAngle(mergedCtx)+15)<0.8,
+    `「${label}」PNG 保留指定顏色、透明背景與 -15° 角度`);
+}
 document.title='PASS Stamp 編輯回歸測試';
 }catch(e){const p=document.createElement('p');p.textContent=e.stack;results.append(p);document.title='FAIL Stamp 編輯回歸測試';}};
 </script>

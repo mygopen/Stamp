@@ -500,7 +500,8 @@ svg {
   }
 
   .stamp-grid {
-    grid-template-columns: repeat(5, 112px);
+    grid-auto-flow: column;
+    grid-auto-columns: 112px;
     overflow-x: auto;
     padding-bottom: 4px;
   }

@@ -1,5 +1,15 @@
 const stamps = [
   {
+    id: "verdict-true",
+    name: "真的",
+    src: "./assets/verdict-true.png",
+  },
+  {
+    id: "verdict-false",
+    name: "假的",
+    src: "./assets/verdict-false.png",
+  },
+  {
     id: "wrong",
     name: "Wrong",
     src: "https://ik.imagekit.io/mygopen/stamp/wrong.png?updatedAt=1780969422997",
@@ -78,7 +88,7 @@ const state = {
   selectedRegion: -1,
   mosaicMode: false,
   baseFileName: "stamped-image",
-  selectedStamp: stamps[0],
+  selectedStamp: stamps.find((stamp) => stamp.id === "wrong"),
   selectedStampArtwork: null,
   scale: Number(elements.scaleInput.value),
   opacity: Number(elements.opacityInput.value),
